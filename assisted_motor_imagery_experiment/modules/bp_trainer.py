@@ -132,3 +132,12 @@ class BPTrainer:
             raise ValueError("No trained model to save")
         os.makedirs(os.path.dirname(self.model_path), exist_ok=True)
         joblib.dump(self.model, self.model_path)
+    
+    def load_model(self):
+        if not os.path.exists(self.model_path):
+            raise FileNotFoundError(f"Model file {self.model_path} does not exist")
+        self.model = joblib.load(self.model_path)
+        #Ensure model is loaded as an XGBClassifier
+        if not isinstance(self.model, XGBClassifier):
+            raise TypeError(f"Loaded model is not an XGBClassifier; got {type(self.model)}")
+        self.is_trained = True

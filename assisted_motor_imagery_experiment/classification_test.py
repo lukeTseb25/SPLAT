@@ -17,14 +17,14 @@ from modules.csv_stream_writer import CSVStreamWriter
 
 
 DO_EXTRACTION = False
-DO_TRAIN = True
+DO_TRAIN = False
 DO_EVAL = True
 DO_RANDOM_UNDERSAMPLING = False
 UNDERSAMPLING_TARGET = None  # None uses the smallest training-class count
 
-CSV_FILE = os.path.join(RAW_DATA_DIR, "SaraReach3sorted_MI_EEG_20261027_185615.csv")
-OUTPUT_DATA = os.path.join(PROCESSED_DATA_DIR, "extracted_SaraReach3sorted_MI_EEG_20261027_185615.csv")
-MODEL_PATH = os.path.join(PROCESSED_DATA_DIR, "bp_model.joblib")
+CSV_FILE = os.path.join(RAW_DATA_DIR, "sorted_Sara5and6_2_11_22_26.csv")
+OUTPUT_DATA = os.path.join(PROCESSED_DATA_DIR, "extracted_sorted_Sara5&6actual1_11_22_26.csv")
+MODEL_PATH = os.path.join(PROCESSED_DATA_DIR, "bp_model5and6.joblib")
 
 def build_header(channel_idxs=None):
     columns = ["timestamp"]
@@ -177,45 +177,63 @@ def main():
     df = prepare_dataset()
 
     if DO_EVAL and not DO_TRAIN:
-        raise ValueError("Evaluation requires training: set DO_TRAIN=True before DO_EVAL=True")
+        #Evaluate on the entire OUTPUT_DATA file with the trained model
+        label_col = 'label'
+        feature_cols = [col for col in df.columns if col not in {'timestamp', label_col}]
+        X_test = df[feature_cols]
+        y_test = df[label_col].astype(int).to_numpy().reshape(-1)
+        allowed = {0, 1, 2, 3}
+        bad = sorted({int(v) for v in np.unique(y_test) if int(v) not in allowed})
+        if bad:
+            raise ValueError(f"Training labels must be one integer label per trial in {{0,1,2,3}}; found invalid labels {bad}")
 
-    if not DO_TRAIN:
-        return
+    if DO_TRAIN:
+        label_col = 'label'
+        feature_cols = [col for col in df.columns if col not in {'timestamp', label_col}]
+        X = df[feature_cols]
+        y = df[label_col].astype(int).to_numpy().reshape(-1)
+        if y.ndim != 1:
+            y = y.ravel()
+        allowed = {0, 1, 2, 3}
+        bad = sorted({int(v) for v in np.unique(y) if int(v) not in allowed})
+        if bad:
+            raise ValueError(f"Training labels must be one integer label per trial in {{0,1,2,3}}; found invalid labels {bad}")
 
-    label_col = 'label'
-    feature_cols = [col for col in df.columns if col not in {'timestamp', label_col}]
-    X = df[feature_cols]
-    y = df[label_col].astype(int).to_numpy().reshape(-1)
-    if y.ndim != 1:
-        y = y.ravel()
-    allowed = {0, 1, 2, 3}
-    bad = sorted({int(v) for v in np.unique(y) if int(v) not in allowed})
-    if bad:
-        raise ValueError(f"Training labels must be one integer label per trial in {{0,1,2,3}}; found invalid labels {bad}")
-    
-    X_train, X_test, y_train, y_test = train_test_split(
-        X.to_numpy(),
-        y,
-        test_size=0.2,
-        random_state=42,
-        stratify=y,
-    )
+        if not DO_EVAL:
+            X_train = X.to_numpy()
+            y_train = y
+        else:
+            X_train, X_test, y_train, y_test = train_test_split(
+                X.to_numpy(),
+                y,
+                test_size=0.2,
+                random_state=42,
+                stratify=y,
+            )
 
-    trainer = BPTrainer(MODEL_PATH)
-    for features, label in zip(X_train.tolist(), y_train.tolist()):
-        trainer.add_data(features, int(label))
+        trainer = BPTrainer(MODEL_PATH)
+        for features, label in zip(X_train.tolist(), y_train.tolist()):
+            trainer.add_data(features, int(label))
 
-    trainer.train(
-        test_size=0,
-        random_state=42,
-        undersample=DO_RANDOM_UNDERSAMPLING,
-        undersample_target=UNDERSAMPLING_TARGET,
-    )
-    trainer.save_model()
-    print(f"Trained model saved to {MODEL_PATH}")
+        trainer.train(
+            test_size=0,
+            random_state=42,
+            undersample=DO_RANDOM_UNDERSAMPLING,
+            undersample_target=UNDERSAMPLING_TARGET,
+        )
+        trainer.save_model()
+        print(f"Trained model saved to {MODEL_PATH}")
 
     if DO_EVAL:
-        y_pred = trainer.model.predict(X_test)
+        try:
+            model = trainer.model
+        except:
+            trainer = BPTrainer(MODEL_PATH)
+            trainer.load_model()
+            #Print trainer.modelpath and type of trainer.model
+            print(f"Loaded model from {trainer.model_path}, type: {type(trainer.model)}")
+            model = trainer.model
+        y_pred = model.predict(X_test)
         accuracy = trainer.evaluate(X_test, y_test)
         print(f"\nTest Accuracy: {accuracy:.4f}")
         print("\nClassification Report:")

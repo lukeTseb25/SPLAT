@@ -152,7 +152,7 @@ def run_motor_imagery_experiment(neurofeedback_processor=None):
 		)
 
 	# Generate randomized trial list
-	trials = ["right arm", "left arm", "right leg"] * (NUM_TRIALS // 3)
+	trials = ["right arm", "left arm"] * (NUM_TRIALS // 2) #THIS IS THE LINE YOU ADD LEGS TO IF YOU WANT RIGHT LEG TRIALS
 	random.shuffle(trials)
 	
 	# Show initial instructions
